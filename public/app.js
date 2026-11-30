@@ -80,6 +80,8 @@ const IC = {
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 2 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11z"/><path d="M5.5 14v6h13v-6"/>',
   storeFill: '<path d="M5 3.5h14l2 5.5v2a3.4 3.4 0 0 1-5.6 2.6 3.4 3.4 0 0 1-6.8 0A3.4 3.4 0 0 1 3 11V9zM5 15.2a4.8 4.8 0 0 0 2.4.3 4.8 4.8 0 0 0 2.3-.9 4.8 4.8 0 0 0 4.6 0 4.8 4.8 0 0 0 4.7.6V21H5z" fill="currentColor" stroke="none"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  barcode: '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M13.5 8v8M16 8v8"/>',
+  torch: '<path d="M8 3h8v4l-2 3v11h-4V10L8 7z"/><path d="M12 13v2"/>',
   gallery: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   receipt: '<path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 12h6"/>',
@@ -603,7 +605,7 @@ function inicioHtml() {
   }
   const cmb = cambios().slice(0, 5);
   const tks = state.tickets.slice(0, 8);
-  return `<button type="button" class="buscador buscador--btn" data-buscar>${ic('search', 20)}<span>Buscá un producto</span></button>
+  return `<div class="buscador buscador--btn"><button type="button" class="buscador__campo" data-buscar>${ic('search', 20)}<span>Buscá un producto</span></button>${escanearBtnHtml()}</div>
     ${cmb.length ? `<div class="tcard"><div class="tcard__head"><span class="lbl">Lo que cambió</span></div>
       ${cmb.map(cambioRowHtml).join('')}</div>` : ''}
     <div class="tcard"><div class="tcard__head"><span class="lbl">Últimos tickets</span></div>
@@ -629,8 +631,8 @@ function productosHtml() {
   if (!todos.length) {
     return `<div class="tcard">${emptyState('Todavía no hay productos', 'Aparecen cuando vos o tus amigos cargan un ticket.', [{ label: 'Sacar una foto', attr: 'data-nuevo' }])}</div>`;
   }
-  return `<label class="buscador"><span class="sr-only">Buscar un producto</span>${ic('search', 20)}
-      <input type="search" id="buscar-q" placeholder="Buscá un producto" autocomplete="off" value="${esc(state.q)}"></label>
+  return `<div class="buscador"><label class="buscador__campo"><span class="sr-only">Buscar un producto</span>${ic('search', 20)}
+      <input type="search" id="buscar-q" placeholder="Buscá un producto" autocomplete="off" value="${esc(state.q)}"></label>${escanearBtnHtml()}</div>
     ${ciudadesHtml()}
     <div class="tcard" id="prod-list">${productosListHtml()}</div>
     <div id="prod-web">${webBusquedaHtml()}</div>`;
@@ -711,9 +713,10 @@ function abrirWeb(ean) {
   const r = web.porEan.get(ean);
   if (r) openWebProducto(r);
 }
-async function openWebProducto(r) {
+// completo: r.ofertas ya es lo que contestó GET /api/productos/web/:ean (desde el escáner).
+async function openWebProducto(r, { completo = false } = {}) {
   const ahora = new Date().toISOString();
-  let data = { online: r.ofertas.map((o) => ({ ...o, visto_at: ahora })), buscando: web.cadenas.filter((c) => !r.ofertas.some((o) => o.cadena === c)) };
+  let data = { online: r.ofertas.map((o) => ({ visto_at: ahora, ...o })), buscando: completo ? [] : web.cadenas.filter((c) => !r.ofertas.some((o) => o.cadena === c)) };
   const p = { medida: r.medida, medida_unidad: r.medida_unidad, foto: r.imagen };
   const paint = () => {
     const mejor = data.online.find((o) => o.disponible);
@@ -730,12 +733,203 @@ async function openWebProducto(r) {
       <div class="prodfoot"><span class="chip">Código ${esc(r.ean)}</span></div>`;
   };
   openModal({ render: paint });
+  if (completo) return;
   try {
     const d = await apiFetch(`/api/productos/web/${encodeURIComponent(r.ean)}`);
     if (d.online?.length) data = { ...data, online: d.online };
   } catch { /* queda lo de la búsqueda */ }
   data = { ...data, buscando: [] };
   if (modalState?.render === paint) repaintModal();
+}
+
+// ---------- Escanear un código ----------
+// El ícono del código de barras en el buscador (Inicio y Productos) abre la cámara. Lee
+// códigos de barras (EAN/UPC) y QR: con el lector del teléfono (BarcodeDetector, Chrome en
+// Android) o, si no lo trae (el iPhone), con ZXing, que se carga de jsDelivr recién al abrir
+// la cámara. Un EAN abre tu ficha si ya tenés el producto y si no la de la web
+// (GET /api/productos/web/:ean). Un QR con un código (GS1 Digital Link: /01/<GTIN>) va igual;
+// un QR con texto lo busca en Productos. Sin cámara (o sin permiso), se escribe el código.
+const ZXING = ['https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js', 'sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB'];
+const ESCANEO_MS = 120;
+// El mismo código otra vez (sigue delante de la cámara) no se vuelve a buscar antes de esto.
+const MISMO_CODIGO_MS = 4000;
+let _zxing = null;
+function cargarZxing() {
+  if (window.ZXing) return Promise.resolve(window.ZXing);
+  _zxing ||= new Promise((ok, mal) => {
+    const js = Object.assign(document.createElement('script'), { src: ZXING[0], integrity: ZXING[1], crossOrigin: 'anonymous' });
+    js.onload = () => ok(window.ZXing);
+    js.onerror = () => { _zxing = null; js.remove(); mal(new Error('No pude cargar el lector. Revisá la conexión.')); };
+    document.head.append(js);
+  });
+  return _zxing;
+}
+const hayCamara = () => !!navigator.mediaDevices?.getUserMedia;
+function escanearBtnHtml() {
+  if (!hayCamara() && !window.__DS__) return '';
+  return `<button type="button" class="scanbtn" data-escanear aria-label="Escanear un código de barras o QR">${ic('barcode', 22)}</button>`;
+}
+
+// El EAN que vale (lib/productos.mjs eanValido): 8, 12, 13 o 14 dígitos con el verificador bien.
+// Un UPC-A (12) va como EAN-13 (con un 0 adelante, el mismo código), como lo guardan las webs.
+// Los que empiezan con 2 son del local (una pieza pesada): 'local'.
+function eanDe(s) {
+  let d = String(s || '').replace(/\D/g, '');
+  if (![8, 12, 13, 14].includes(d.length)) return '';
+  const nums = [...d].map(Number);
+  const check = nums.pop();
+  const sum = nums.reverse().reduce((acc, n, i) => acc + n * (i % 2 === 0 ? 3 : 1), 0);
+  if ((10 - (sum % 10)) % 10 !== check) return '';
+  if (d.length === 12) d = `0${d}`;
+  if (d.length === 14 && d[0] === '0') d = d.slice(1);
+  return d[0] === '2' ? 'local' : d;
+}
+// Lo leído → { ean } | { local } | { link } | { texto }.
+function leerCodigo(raw) {
+  const t = String(raw || '').trim();
+  if (/^\d+$/.test(t)) { const e = eanDe(t); return e === 'local' ? { local: t } : e ? { ean: e } : { texto: t }; }
+  const gs1 = t.match(/\/01\/(\d{8,14})(?:[/?#]|$)/);
+  if (gs1) { const e = eanDe(gs1[1]); if (e && e !== 'local') return { ean: e }; }
+  if (/^https?:\/\//i.test(t)) return { link: t };
+  return { texto: t.slice(0, 100) };
+}
+const mismoEan = (a, b) => !!a && !!b && a.replace(/^0+/, '') === b.replace(/^0+/, '');
+
+// esc: el estado de la hoja. estado: 'abriendo' | 'leyendo' | 'buscando' | 'sin-camara' | 'error'.
+// msg: lo que se dice debajo (no se encontró, un link…); manual: el campo para escribirlo.
+const esc_ = { stream: null, timer: 0, estado: '', msg: '', link: '', manual: false, torch: null, luz: false, ean: '', ultimo: '', ultimoAt: 0 };
+function escanerHtml(e = esc_) {
+  const camara = e.estado === 'abriendo' || e.estado === 'leyendo' || e.estado === 'buscando';
+  return `${modalHead('Escaneá el código', 'De barras o QR')}
+    ${camara ? `<div class="scanner${e.estado === 'buscando' ? ' scanner--busca' : ''}">
+        <video id="esc-video" playsinline muted autoplay></video>
+        <div class="scanner__frame" aria-hidden="true"></div>
+        <p class="scanner__hint" role="status">${e.estado === 'abriendo' ? 'Abriendo la cámara…' : e.estado === 'buscando' ? `Buscando ${esc(e.ean)}…` : 'Poné el código adentro del recuadro'}</p>
+      </div>` : `<p class="note">${e.estado === 'error' ? esc(e.msg) : 'Escribí los números que están debajo de las barras.'}</p>`}
+    ${camara && e.msg ? `<p class="note scanner__msg" role="alert">${esc(e.msg)}${e.link ? ` <a href="${esc(e.link)}" target="_blank" rel="noopener">Abrir el link</a>` : ''}</p>` : ''}
+    ${e.manual || !camara ? `<form class="buscador buscador--in scanner__form" id="esc-form">
+        <label class="buscador__campo"><span class="sr-only">El código de barras</span>${ic('barcode', 18)}
+        <input type="text" inputmode="numeric" id="esc-in" placeholder="7790070336224" autocomplete="off" maxlength="14" enterkeyhint="search"></label>
+        <button type="submit" class="set__btn">Buscar</button></form>` : ''}
+    ${camara ? `<div class="scanlinks">${e.manual ? '' : '<button type="button" class="set__btn" data-esc-manual>Escribir el código</button>'}${e.torch ? `<button type="button" class="set__btn${e.luz ? ' set__btn--on' : ''}" data-esc-luz aria-pressed="${e.luz}">${ic('torch', 18)} Linterna</button>` : ''}</div>` : ''}`;
+}
+function pararCamara() {
+  clearTimeout(esc_.timer);
+  esc_.stream?.getTracks().forEach((t) => t.stop());
+  esc_.stream = null;
+}
+// Repinta la hoja sin perder el video (que tiene el stream puesto).
+function pintarEscaner() {
+  if (modalState?.render !== escanerHtml) return;
+  repaintModal();
+  const v = $('esc-video');
+  if (v && esc_.stream) { v.srcObject = esc_.stream; v.play().catch(() => {}); }
+  wireEscaner();
+}
+function wireEscaner() {
+  $('esc-form')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const v = $('esc-in').value.trim();
+    if (v) resolverCodigo(v, { escrito: true });
+  });
+  if (esc_.manual || !esc_.stream) setTimeout(() => $('esc-in')?.focus(), 30);
+}
+async function openEscaner() {
+  Object.assign(esc_, { estado: hayCamara() ? 'abriendo' : 'sin-camara', msg: '', link: '', manual: false, torch: null, luz: false, ean: '', ultimo: '', ultimoAt: 0 });
+  openModal({ render: escanerHtml, onClose: pararCamara });
+  wireEscaner();
+  if (!hayCamara()) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (err) {
+    Object.assign(esc_, { estado: 'error', msg: err?.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara. Podés escribir el código.' : 'No pude abrir la cámara. Podés escribir el código.' });
+    pintarEscaner();
+    return;
+  }
+  if (modalState?.render !== escanerHtml) { stream.getTracks().forEach((t) => t.stop()); return; }
+  esc_.stream = stream;
+  const track = stream.getVideoTracks()[0];
+  esc_.torch = !!track?.getCapabilities?.().torch;
+  esc_.estado = 'leyendo';
+  pintarEscaner();
+  let leer;
+  try { leer = await lectorDeCodigos(); } catch (err) {
+    pararCamara();
+    Object.assign(esc_, { estado: 'error', msg: `${err.message} Podés escribir el código.` });
+    pintarEscaner();
+    return;
+  }
+  const vuelta = async () => {
+    if (!esc_.stream) return;
+    const v = $('esc-video');
+    if (esc_.estado === 'leyendo' && v && v.readyState >= 2) {
+      const raw = await leer(v).catch(() => '');
+      const repetido = raw === esc_.ultimo && Date.now() - esc_.ultimoAt < MISMO_CODIGO_MS;
+      if (raw && esc_.stream && esc_.estado === 'leyendo' && !repetido) {
+        Object.assign(esc_, { ultimo: raw, ultimoAt: Date.now() });
+        navigator.vibrate?.(60);
+        await resolverCodigo(raw);
+      } else if (raw === esc_.ultimo) esc_.ultimoAt = Date.now();
+    }
+    if (esc_.stream) esc_.timer = setTimeout(vuelta, ESCANEO_MS);
+  };
+  vuelta();
+}
+// (video) → el texto leído o ''. El del teléfono si sabe leer EAN; si no, ZXing sobre el
+// recuadro del medio (más rápido que el cuadro entero).
+async function lectorDeCodigos() {
+  const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'];
+  if ('BarcodeDetector' in window) {
+    const ok = await BarcodeDetector.getSupportedFormats().catch(() => []);
+    if (ok.includes('ean_13')) {
+      const det = new BarcodeDetector({ formats: FORMATOS.filter((f) => ok.includes(f)) });
+      return async (v) => (await det.detect(v))[0]?.rawValue || '';
+    }
+  }
+  const Z = await cargarZxing();
+  const hints = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.QR_CODE]], [Z.DecodeHintType.TRY_HARDER, true]]);
+  const reader = new Z.MultiFormatReader();
+  reader.setHints(hints);
+  const canvas = document.createElement('canvas');
+  const cx = canvas.getContext('2d', { willReadFrequently: true });
+  return async (v) => {
+    const w = v.videoWidth, h = v.videoHeight;
+    const cw = Math.round(w * 0.8), ch = Math.round(Math.min(h * 0.6, cw));
+    canvas.width = cw; canvas.height = ch;
+    cx.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+    try {
+      return reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText();
+    } catch { return ''; } finally { reader.reset(); }
+  };
+}
+// Lo leído: tu ficha, la de la web, o lo dice y sigue leyendo.
+async function resolverCodigo(raw, { escrito = false } = {}) {
+  const c = leerCodigo(raw);
+  const decir = (msg, link = '') => {
+    Object.assign(esc_, { msg, link, estado: esc_.stream ? 'leyendo' : esc_.estado });
+    pintarEscaner();
+  };
+  if (c.local) return decir('Es un código del local (de una pieza pesada): no sirve para buscar el producto.');
+  if (c.link) return decir('Ese QR es un link, no el código del producto.', c.link);
+  if (c.texto) {
+    if (escrito) return decir('No es un código de barras: tiene que tener 8, 12 o 13 números.');
+    pararCamara(); closeLayer();
+    state.q = c.texto; showView('productos'); return;
+  }
+  const mio = [...state.productos.values()].find((p) => mismoEan(p.ean, c.ean));
+  if (mio) { pararCamara(); openProducto(mio.id); return; }
+  Object.assign(esc_, { estado: esc_.stream ? 'buscando' : esc_.estado, ean: c.ean, msg: '', link: '' });
+  pintarEscaner();
+  let online = [];
+  try { online = (await apiFetch(`/api/productos/web/${encodeURIComponent(c.ean)}`)).online || []; } catch (err) {
+    return decir(err.message || NET_ERR_MSG);
+  }
+  if (modalState?.render !== escanerHtml) return;
+  if (!online.length) return decir(`No encontré el ${c.ean} en tus productos ni en las webs de los súper.`);
+  pararCamara();
+  const con = online.find((o) => o.disponible) || online[0];
+  openWebProducto({ ean: c.ean, nombre: con.nombre, medida: con.medida, medida_unidad: con.medida_unidad, imagen: online.find((o) => o.imagen)?.imagen || '', ofertas: online }, { completo: true });
 }
 
 // Un precio de la web de una cadena (lib/online.mjs): abre el producto en su web (con el
@@ -2368,6 +2562,14 @@ document.addEventListener('click', (e) => {
   const go = t.closest('[data-goto]');
   if (go) { showView(go.dataset.goto); return; }
   if (t.closest('[data-nuevo]')) { nuevoTicket(); return; }
+  if (t.closest('[data-escanear]')) { openEscaner(); return; }
+  if (t.closest('[data-esc-manual]')) { esc_.manual = true; pintarEscaner(); return; }
+  if (t.closest('[data-esc-luz]')) {
+    const tr = esc_.stream?.getVideoTracks()[0];
+    esc_.luz = !esc_.luz;
+    tr?.applyConstraints({ advanced: [{ torch: esc_.luz }] }).catch(() => { esc_.luz = false; });
+    pintarEscaner(); return;
+  }
   if (t.closest('[data-buscar]')) { showView('productos'); setTimeout(() => $('buscar-q')?.focus(), 30); return; }
   if (t.closest('[data-invitar]')) { invitar(); return; }
   if (t.closest('[data-salir]')) {
@@ -2504,7 +2706,7 @@ function registerSW() {
 if (window.__DS__) {
   window.comparame = {
     state, setData, ic, fmtMoney, fmtFecha, cantLabel, ticketRowHtml, productoRowHtml, cambioRowHtml, prodIcHtml, onlineRowHtml, webBusquedaHtml, webRowHtml, onlineBuscandoHtml, parecidosHtml, revRowHtml,
-    controlHtml, emptyState, whoChip, lugaresHtml, ciudadesHtml, sinDireccionHtml, setCiudad, openLugar, openLugarEdit, lugarJuntarHtml, openTicket, openTicketLugar, mapPinHtml, mapaRowHtml, mapaProdsHtml, localSelHtml, localPinHtml, toast, askConfirm, openSheet, medidaFieldsHtml, wireOptrail, hydrateIcons, gzBotonHtml, fotoItemHtml, fotosAddHtml,
+    controlHtml, emptyState, whoChip, lugaresHtml, ciudadesHtml, sinDireccionHtml, setCiudad, openLugar, openLugarEdit, lugarJuntarHtml, openTicket, openTicketLugar, mapPinHtml, mapaRowHtml, mapaProdsHtml, localSelHtml, localPinHtml, toast, askConfirm, openSheet, escanearBtnHtml, escanerHtml, medidaFieldsHtml, wireOptrail, hydrateIcons, gzBotonHtml, fotoItemHtml, fotosAddHtml,
     setRev: (r) => { rev = r; },
   };
 } else {

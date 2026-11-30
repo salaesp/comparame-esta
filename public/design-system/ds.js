@@ -75,6 +75,10 @@ function pintar() {
         { ean: '7793704000928', nombre: 'Yerba mate Playadito suave con palo 1 kg.', medida: 1000, medida_unidad: 'g', imagen: '', cadenas: ['Carrefour', 'Jumbo', 'Disco', 'Vea', 'ChangoMás', 'DIA'] },
         { ean: '7793704000010', nombre: 'Yerba Playadito Suave 1 Kg', medida: 1000, medida_unidad: 'g', imagen: '', cadenas: [] },
       ])}</div>`),
+    sec('Escanear un código', 'El ícono del código de barras a la derecha del buscador (<code>escanearBtnHtml</code>, en Inicio y en Productos) abre la cámara (<code>escanerHtml</code>): lee códigos de barras y QR con el lector del teléfono o, en el iPhone, con ZXing. Un código abre tu ficha si ya tenés el producto y si no la de la web; si no lo encuentra lo dice debajo y sigue leyendo. Sin cámara o sin permiso, se escribe el código.',
+      `<div class="ds__phone" style="display:flex;flex-direction:column;gap:14px"><div class="buscador buscador--btn"><span class="buscador__campo">${c.ic('search', 20)}<span>Buscá un producto</span></span>${c.escanearBtnHtml()}</div>
+      <div class="tcard">${c.escanerHtml({ estado: 'leyendo', msg: 'No encontré el 7791234567898 en tus productos ni en las webs de los súper.', manual: false, torch: true, luz: false })}</div>
+      <div class="tcard">${c.escanerHtml({ estado: 'error', msg: 'No hay permiso para usar la cámara. Podés escribir el código.' })}</div></div>`),
     sec('Buscar en las webs', 'En el buscador de Productos, debajo de los tuyos (<code>webBusquedaHtml</code>): cuando dejás de escribir se busca en las webs de los súper, un producto por código (<code>webRowHtml</code>: su foto, la medida, en cuántas webs hay stock y desde cuánto). Tocarlo abre su ficha: la tuya si ya lo cargaste; si no, la de la web.',
       `<div class="ds__phone">${c.webBusquedaHtml('buscando', 'yerba playadito')}${c.webBusquedaHtml([
         { ean: '7793704000928', nombre: 'Yerba mate Playadito suave con palo 1 kg.', medida: 1000, medida_unidad: 'g', imagen: '', desde: 5190, cadenas: 6, ofertas: [{ cadena: 'Vea' }] },

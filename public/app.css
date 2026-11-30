@@ -234,3 +234,29 @@ html.soltando body::after { content: 'Soltá acá las fotos o el PDF del ticket'
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mapa__map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
 }
+
+/* Escanear un código: el ícono a la derecha del buscador (Inicio y Productos) y la hoja con
+   la cámara, un recuadro lima donde poner el código (lo de afuera, oscurecido). Sobre la
+   imagen de la cámara el velo y el texto son los mismos en claro y en oscuro. */
+:root { --scan-veil: rgba(6, 9, 12, .5); --scan-ink: #ffffff; --scan-shadow: rgba(0, 0, 0, .6); }
+.buscador__campo { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px;
+  border: none; background: none; color: inherit; font: inherit; padding: 0; text-align: left; cursor: pointer; }
+.buscador--btn .buscador__campo { font-size: var(--t-body-l); }
+.scanbtn { flex: none; width: 40px; height: 40px; margin-right: calc(var(--sp-2) * -1); display: grid; place-items: center;
+  border: none; border-radius: var(--r-s); background: var(--card-deep); color: var(--text); cursor: pointer; }
+.scanbtn:hover { background: var(--surface-high); }
+.scanbtn:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.scanner { position: relative; aspect-ratio: 3 / 4; max-height: 60vh; margin: var(--sp-2) auto 0; width: 100%;
+  border-radius: var(--r-card); overflow: hidden; background: var(--card-deep); }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner__frame { position: absolute; left: 10%; right: 10%; top: 35%; height: 30%; border-radius: var(--r-m);
+  border: 3px solid var(--accent); box-shadow: 0 0 0 100vmax var(--scan-veil); }
+.scanner--busca .scanner__frame { border-style: dashed; }
+.scanner__hint { position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: var(--sp-4); margin: 0; text-align: center;
+  color: var(--scan-ink); font-weight: 600; text-shadow: 0 1px 4px var(--scan-shadow); }
+.scanner__msg { text-align: center; }
+.scanner__form { padding-right: var(--sp-2); }
+.scanner__form .set__btn { min-height: 36px; }
+.scanlinks { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.set__btn--on { box-shadow: inset 0 0 0 2px var(--accent-ink); }
+label.buscador__campo { cursor: text; }

@@ -131,6 +131,16 @@ Toda la UI y los textos van en castellano rioplatense.
   `BUSQUEDA_HORAS` (6) en `online_busquedas`, y lo que trae queda en `online_productos`. `webBusquedaHtml` /
   `webRowHtml`; tocar uno abre tu ficha si ya lo tenés (por el EAN) o la de la web (`openWebProducto`,
   `GET /api/productos/web/:ean`: les pregunta a las cadenas que falten). No suma nada al catálogo.
+- **Escanear un código**: el ícono del código de barras a la derecha del buscador de Inicio y del de
+  Productos (`escanearBtnHtml`, `data-escanear`; sólo si hay `getUserMedia`) abre una hoja con la cámara
+  (`openEscaner`, `escanerHtml`). Lee EAN/UPC y QR con `BarcodeDetector` si el teléfono lo trae (Chrome en
+  Android) o, si no (el iPhone), con **ZXing** (`@zxing/library` 0.21.3 de jsDelivr, con integrity, cargado
+  recién al abrir la cámara: `cargarZxing`). `leerCodigo`/`eanDe` (el mismo verificador que `eanValido`; un
+  UPC-A va con un 0 adelante; los que empiezan con 2 son del local y no sirven): un EAN abre tu ficha
+  (`mismoEan`) o la de la web (`GET /api/productos/web/:ean` → `openWebProducto(r, { completo })`); un QR GS1
+  (`/01/<GTIN>`) igual; un QR con texto lo busca en Productos; un link lo dice. Lo que no encuentra lo dice
+  debajo y sigue leyendo (el mismo código no se repite antes de `MISMO_CODIGO_MS`). "Escribir el código" y,
+  si la cámara la tiene, "Linterna". La cámara se apaga al cerrar la hoja (`pararCamara`).
 - **Amigos por link** (`/?amigo=amg_…`, sirve una vez y vence a los 7 días, `LINKS_MAX` 5 vivos).
   Un amigo ve **todos** tus precios de productos y vos los suyos, pero **no los tickets** (el ticket,
   lo pagado, qué más se compró): los tickets son sólo de quien los cargó. La amistad no se hereda.

@@ -1,5 +1,13 @@
 [
   {
+    "version": "next:minor",
+    "fecha": "",
+    "notas": [
+      "Escaneá un producto: tocá el código de barras al lado del buscador (en Inicio o en Productos) y apuntá la cámara al código o a un QR. Si ya lo tenés, abre tu ficha; si no, los precios de las webs de los súper.",
+      "Si la cámara no lo lee, podés escribir el código."
+    ]
+  },
+  {
     "version": "0.12.0",
     "fecha": "2026-11-17",
     "notas": [
