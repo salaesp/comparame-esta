@@ -374,7 +374,7 @@ test('la tarea programada busca sola los productos con código: primero los sin 
   await sql('update online_consultas set consultado_at = ?1', [viejo]);
   const espera = [];
   pedidos.length = 0;
-  await worker.scheduled({ cron: '23 */3 * * *' }, {}, { waitUntil: (p) => espera.push(p) });
+  await worker.scheduled({ cron: '23 * * * *' }, {}, { waitUntil: (p) => espera.push(p) });
   await Promise.all(espera);
   assert.equal(pedidos.length, TODAS.length); // un pedido por cadena, con los tres códigos
   assert.equal(pedidos[0].length, 3);

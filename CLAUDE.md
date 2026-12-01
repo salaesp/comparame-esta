@@ -118,10 +118,11 @@ Toda la UI y los textos van en castellano rioplatense.
   dice "No lo encontré en las webs" con "Buscar de nuevo" (`?de_nuevo=1`, sin lo guardado). **La foto** de un
   producto es la de las webs con su EAN (`online_productos.imagen`, `FOTO_SQL` en `/api/boot` y en la ficha; primero
   la de una con stock): en la lista (`prodIcHtml`) y en la ficha, al lado del precio. Para que la tengan sin abrir
-  la ficha, una **tarea programada** del Worker (`scheduled` en `worker/index.js`, cada 3 horas: `[triggers]` de
+  la ficha, una **tarea programada** del Worker (`scheduled` en `worker/index.js`, cada hora: `[triggers]` de
   `wrangler.toml`) corre `completarOnline`: los productos con código de todo el catálogo, primero los sin foto y
-  después los de consulta más vieja, hasta `ONLINE_CRON_MAX` (120) por vez, de a `ONLINE_POR_VEZ` (30) EAN en un
-  solo pedido por cadena (`actualizarOnline`). `/api/boot` también busca en segundo plano los suyos sin foto. El
+  después los de consulta más vieja, hasta `ONLINE_CRON_MAX` (10) por vez en un solo pedido por cadena
+  (`actualizarOnline`; poco por vez porque leer las respuestas de VTEX es lo que gasta CPU, y el plan gratis da
+  10 ms por corrida). `/api/boot` también busca en segundo plano los suyos sin foto. El
   código de uno que no lo tiene se lo pone también quien lo ve (un amigo): sólo eso, y sin pisar uno que ya está.
   Tests en `test/online.test.mjs` (nunca salen a las tiendas: `setOnlineFetch`).
 - **Buscar en las webs** desde el buscador de Productos: debajo de tus productos, cuando dejás de escribir
